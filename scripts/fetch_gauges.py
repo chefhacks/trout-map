@@ -25,6 +25,10 @@ NIMH_REG = 'https://hydro.bg/bg/data/Registar_XMC_NIMH_2025.pdf'
 OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter']
 UA = 'trout-map gauge fetcher (+https://github.com/chefhacks/trout-map)'
 SOFIA = timezone(timedelta(hours=2))  # only used to pick "today" for file names
+SUV_RES = {}  # reservoir points published by the Iskar system, by normalised name
+# names in the МОСВ table that OpenStreetMap knows under another name
+ALIAS = {'георги трайков': 'цонево', 'панчарево': 'панчаревско', 'г беглик ш поляна': 'голям беглик', 'белмекен чаира': 'белмекен',
+         'водопр искър': 'искър', 'ал стамболийски': 'александър стамболийски', 'ст кладенец': 'студен кладенец'}
 status = {'run': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'steps': {}, 'errors': []}
 
 
@@ -94,6 +98,7 @@ def norm(s):
 # ---------------------------------------------------------------- СУВ-БРИ (Iskar)
 def suvbri():
     gauges, dams = [], []
+    global SUV_RES
     q = urllib.parse.urlencode({'where': '1=1', 'outFields': '*', 'returnGeometry': 'true', 'outSR': '4326', 'f': 'json'})
     st, b = get(f'{SUV}/0/query?{q}')
     j = json.loads(b)
@@ -103,7 +108,9 @@ def suvbri():
         a, g = f.get('attributes', {}), f.get('geometry') or {}
         name = (a.get('stationname') or '').strip()
         if name.startswith('яз.') or 'Qz_' in str(a.get('shortcode') or ''):
-            continue  # reservoirs come from the reservoir table
+            if g.get('x') is not None:
+                SUV_RES[norm(name)] = [round(g['x'], 5), round(g['y'], 5)]
+            continue  # reservoir values come from the reservoir table
         h, qv = num(a.get('waterstand')), num(a.get('waterquantity'))
         thr = [num(a.get('yellowflowtreshold')), num(a.get('orangeflowtreshold')), num(a.get('redflowtreshold'))]
         lthr = [num(a.get('level_yellow')), num(a.get('level_orange')), num(a.get('level_red'))]
@@ -171,7 +178,8 @@ def nimh_meta():
         sid = re.sub(r'\D', '', rec.get('№ ХМС', r[1]))
         if not sid:
             continue
-        vals = [num(rec.get(k)) for k in ('Qmin', 'Qср.', 'Qmax')]
+        col = lambda pre: next((rec[k] for k in rec if k.replace(' ', '').lower().startswith(pre)), None)
+        vals = [num(col('qmin')), num(col('qср')), num(col('qmax'))]
         meta[sid] = {'basin': rec.get('БАСЕЙН', r[0]), 'river': rec.get('РЕКА', r[2]), 'place': rec.get('МЕСТОПОЛОЖЕНИЕ', r[3]),
                      'qmin': vals[0], 'qmean': vals[1], 'qmax': vals[2]}
     log('nimh_meta', stations=len(meta), header=head)
@@ -228,7 +236,9 @@ def nimh_coords(cache):
 # ---------------------------------------------------------------- dam locations (OSM)
 def dam_locations(names, cache):
     have = cache.setdefault('loc', {})
-    missing = [n for n in names if n not in have]
+    missing = [n for n in names if not have.get(n)]
+    for n in missing:
+        have.pop(n, None)
     if not missing and time.time() - cache.get('osm_t', 0) < 30 * 86400:
         return cache
     if not cache.get('osm') or time.time() - cache.get('osm_t', 0) > 30 * 86400:
@@ -253,11 +263,15 @@ def dam_locations(names, cache):
     for n in names:
         if n in have and have[n]:
             continue
-        toks = [t for t in norm(n).split() if t]
+        key0 = norm(n)
+        if key0 in SUV_RES:
+            have[n] = SUV_RES[key0]; continue
+        toks = [t for t in ALIAS.get(key0, key0).split() if t]
         best = None
         for key, lon, lat in osm:
             words = key.replace('|', ' ').split()
-            ok = all(any(w == t.rstrip('.') or (len(t) <= 4 and w.startswith(t.rstrip('.'))) for w in words) for t in toks)
+            stem = lambda t: t.rstrip('.') if len(t) <= 4 else t[:max(5, len(t) - 2)]
+            ok = all(any(w == t.rstrip('.') or w.startswith(stem(t)) for w in words) for t in toks)
             if ok and toks:
                 score = len(key)  # shortest matching name is usually the reservoir itself
                 if not best or score < best[0]:

@@ -1534,8 +1534,10 @@ setTimeout(cleanPhotos, 15000);
 // НИМХ open data (daily 08:00) + МОСВ Iskar real-time system (СУВ-БРИ),
 // prepared hourly by the repo's GitHub Action into data/gauges.json
 // =====================================================================
-const GAUGE_SRC = ['data/gauges.json', 'https://raw.githubusercontent.com/chefhacks/trout-map/main/data/gauges.json'];
-const HIST_SRC = ['data/gauge_history.json', 'https://raw.githubusercontent.com/chefhacks/trout-map/main/data/gauge_history.json'];
+const RAW = 'https://raw.githubusercontent.com/chefhacks/trout-map/main/data/';
+const local = location.protocol !== 'file:';   // on the website the data sits next to the page; from disk, read it from GitHub
+const GAUGE_SRC = [...(local ? ['data/gauges.json'] : []), RAW + 'gauges.json'];
+const HIST_SRC = [...(local ? ['data/gauge_history.json'] : []), RAW + 'gauge_history.json'];
 const SUV_LIVE = 'https://gis.suvbri.moew.government.bg/arcgis/rest/services/SUVBRI_DASHBOARD/Dash_Public/MapServer/0/query?where=1%3D1&outFields=stationnumber,waterstand,waterquantity,datetime&returnGeometry=false&f=json';
 let G = {gauges: [], dams: [], generated: null, ok: false, live: false}, GH = null, gaugesOn = true;
 try { gaugesOn = localStorage.getItem('bg-rivers-gauges') !== '0'; } catch (e) {}
@@ -1582,8 +1584,12 @@ function gaugeState(g) {
     if (o != null && g.q >= o) return {k: 'orange', label: 'Above the orange flood threshold'};
     if (y != null && g.q >= y) return {k: 'yellow', label: 'Above the yellow flood threshold'};
   }
+  const x0 = g.qmean > 0 ? g.q / g.qmean : null;
+  // НИМХ publishes a water class with each reading: 1 low, 2 normal, 3 high, 4 very high (0 = none)
+  const NC = {1: ['low', 'Low water (НИМХ class)'], 2: ['avg', 'Normal range (НИМХ class)'], 3: ['high', 'High water (НИМХ class)'], 4: ['vhigh', 'Very high (НИМХ class)']};
+  if (g.src === 'nimh' && NC[g.c1]) return {k: NC[g.c1][0], label: NC[g.c1][1], x: x0};
   if (g.qmean > 0) {
-    const x = g.q / g.qmean;
+    const x = x0;
     if (x < 0.4) return {k: 'vlow', label: 'Very low', x};
     if (x < 0.75) return {k: 'low', label: 'Low', x};
     if (x < 1.33) return {k: 'avg', label: 'About average', x};
@@ -1592,7 +1598,7 @@ function gaugeState(g) {
   }
   return {k: 'ok', label: g.qthr ? 'Below flood thresholds' : 'Reading available'};
 }
-const trendOf = g => g.dh != null ? (g.dh >= 3 ? 'rising' : g.dh <= -3 ? 'falling' : 'steady') : (g.q24 != null && g.q != null && g.q24 > 0 ? qtrend(g.q / g.q24).replace('dropping', 'falling') : '');
+const trendOf = g => g.src === 'nimh' && ['6', '7', '8'].includes(String(g.c2)) && g.dh == null ? {6: 'falling', 7: 'rising', 8: 'steady'}[g.c2] : g.dh != null ? (g.dh >= 3 ? 'rising' : g.dh <= -3 ? 'falling' : 'steady') : (g.q24 != null && g.q != null && g.q24 > 0 ? qtrend(g.q / g.q24).replace('dropping', 'falling') : '');
 function ago(t) {
   if (!t) return 'no date';
   const h = (Date.now() - t) / 36e5, d = new Date(t);
