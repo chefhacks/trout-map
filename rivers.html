@@ -140,6 +140,7 @@ h1{margin:0;font-size:22px;line-height:1.1;font-weight:600;letter-spacing:-.01em
     <p class="lbl">Measured river data</p>
     <label class="chk"><input type="checkbox" id="gaugesChk" checked> River gauges (НИМХ and the Iskar real-time system) and dam releases</label>
     <p class="note" id="gaugenote">Loading gauges…</p>
+    <p class="note glegend"><span><i class="gdot" style="background:#d39b2a"></i>low</span><span><i class="gdot" style="background:#2e7d32"></i>normal</span><span><i class="gdot" style="background:#1565c0"></i>high</span><span><i class="gdot" style="background:#6a1b9a"></i>very high</span><span><i class="gdot" style="background:#e9b400"></i><i class="gdot" style="background:#f57c00"></i><i class="gdot" style="background:#d32f2f"></i>flood thresholds</span><span><i class="gdot" style="background:#8a94a3"></i>no or old reading</span></p>
    </div>
    <div>
     <p class="lbl">Fishing features</p>
@@ -198,6 +199,7 @@ button.cc:hover{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--blue2) 35%,tr
 button.cc:focus-visible{outline:2px solid var(--blue2)}
 .gdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:0}
 .warn-t{color:#b45309!important;font-weight:500}
+.glegend{display:flex;flex-wrap:wrap;gap:4px 12px}.glegend span{white-space:nowrap}.glegend .gdot{margin-right:4px}
 .cond{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
 .cond h3,.sec h3,.lhd h3{margin:0 0 8px;font-size:15px;font-weight:600}
 .when{font-weight:400;color:var(--mute);font-size:13px}
