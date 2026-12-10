@@ -1,0 +1,71 @@
+{
+ "run": "2026-12-10T11:19:59+00:00",
+ "steps": {
+  "suvbri_stations": {
+   "features": 23,
+   "gauges": 14,
+   "with_q": 8,
+   "newest": 1796901406000
+  },
+  "suvbri_dams": {
+   "rows": 400,
+   "dams": 59,
+   "newest": 1796882400000
+  },
+  "nimh_meta": {
+   "stations": 68,
+   "header": [
+    "БАСЕЙН",
+    "№ ХМС",
+    "РЕКА",
+    "МЕСТОПОЛОЖЕНИЕ",
+    "Qmin [m3/s]",
+    "Qср. [m3/s]",
+    "Qmax [m3/s]"
+   ]
+  },
+  "nimh_day": {
+   "date": "2026-12-10",
+   "stations": 68,
+   "header": [
+    "N",
+    "H",
+    "Q",
+    "dH",
+    "condition1",
+    "condition2"
+   ],
+   "with_q": 67
+  },
+  "nimh_merge": {
+   "mapped": 68,
+   "no_coords": []
+  },
+  "dam_locations": {
+   "osm_objects": 319,
+   "matched": 48,
+   "unmatched": [
+    "Домлян",
+    "Дяково",
+    "изр. Пясъчник",
+    "Рабиша",
+    "Асеновец",
+    "Карагьол",
+    "Тошков Чарк",
+    "Калин",
+    "Водоснабдяване",
+    "ПАВЕЦ",
+    "Чаира"
+   ]
+  }
+ },
+ "errors": [],
+ "summary": {
+  "gauges": 79,
+  "with_q": 72,
+  "suvbri": 14,
+  "nimh": 65,
+  "dams": 59,
+  "dams_located": 48
+ }
+}
