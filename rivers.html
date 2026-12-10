@@ -137,12 +137,17 @@ h1{margin:0;font-size:22px;line-height:1.1;font-weight:600;letter-spacing:-.01em
     <p class="note" id="zoomnote"></p>
    </div>
    <div>
+    <p class="lbl">Measured river data</p>
+    <label class="chk"><input type="checkbox" id="gaugesChk" checked> River gauges (НИМХ and the Iskar real-time system) and dam releases</label>
+    <p class="note" id="gaugenote">Loading gauges…</p>
+   </div>
+   <div>
     <p class="lbl">Fishing features</p>
     <label class="chk"><input type="checkbox" id="feat" checked> Weirs, dams, waterfalls, rapids, fords, springs, fishing spots, hydro plants and parking near rivers</label>
     <p class="note" id="featnote"></p>
     <p class="note" id="bulletin"></p>
    </div>
-   <p class="foot">Rivers: OpenStreetMap <code>waterway=river</code>, built into this file and clipped to Bulgaria. Streams, canals, ditches and drains load live from OpenFreeMap's weekly OpenStreetMap tiles. Fishing features: OpenStreetMap via Overpass. Weather, modelled flow and elevation: Open-Meteo (GloFAS, Copernicus DEM). Your pins, logs and photos are kept in this browser only. <span id="perf"></span></p>
+   <p class="foot">Rivers: OpenStreetMap <code>waterway=river</code>, built into this file and clipped to Bulgaria. Streams, canals, ditches and drains load live from OpenFreeMap's weekly OpenStreetMap tiles. Fishing features: OpenStreetMap via Overpass. River gauges: НИМХ open data (processed) and МОСВ Iskar basin real-time system (СУВ-БРИ); dam data from МОСВ. Weather, modelled flow and elevation: Open-Meteo (GloFAS, Copernicus DEM). Your pins, logs and photos are kept in this browser only. <span id="perf"></span></p>
   </section>
  </div>
 </aside>
@@ -188,6 +193,11 @@ h1{margin:0;font-size:22px;line-height:1.1;font-weight:600;letter-spacing:-.01em
 .icon-opt[aria-checked=true]{border-color:var(--ink);color:var(--ink);background:var(--soft)}
 .icon-opt .badge{width:34px;height:34px}
 .card{width:360px}
+button.cc{border:0;font:inherit;color:inherit;text-align:left;width:100%;cursor:pointer;display:block}
+button.cc:hover{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--blue2) 35%,transparent)}
+button.cc:focus-visible{outline:2px solid var(--blue2)}
+.gdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:0}
+.warn-t{color:#b45309!important;font-weight:500}
 .cond{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
 .cond h3,.sec h3,.lhd h3{margin:0 0 8px;font-size:15px;font-weight:600}
 .when{font-weight:400;color:var(--mute);font-size:13px}
@@ -439,6 +449,8 @@ Promise.all([decode(), styleReady]).then(([d]) => {
   map.addSource('rivers', {type: 'geojson', data: {type: 'FeatureCollection', features: d.feats}, maxzoom: 13, tolerance: .45, buffer: 64});
   map.addSource('omt', {type: 'vector', url: 'https://tiles.openfreemap.org/planet'});
   map.addSource('pins', {type: 'geojson', data: pinsFC()});
+  map.addSource('gauges', {type: 'geojson', data: {type: 'FeatureCollection', features: []}});
+  map.addSource('dams', {type: 'geojson', data: {type: 'FeatureCollection', features: []}});
   map.addSource('feat', {type: 'geojson', data: {type: 'FeatureCollection', features: []}});
   map.addSource('probe', {type: 'geojson', data: {type: 'FeatureCollection', features: []}});
   for (const k in FEAT) map.addImage('feat-' + k, featImage(k), {pixelRatio: 2});
@@ -455,6 +467,8 @@ Promise.all([decode(), styleReady]).then(([d]) => {
   map.addLayer({id: 'river-dash', type: 'line', source: 'rivers', paint: {'line-color': INK[base], 'line-width': WIDTH, 'line-opacity': .8, 'line-dasharray': [2, 1.6]}});
   map.addLayer({id: 'hover', type: 'line', source: 'rivers', filter: ['==', ['get', 'r'], -1], layout: {'line-join': 'round', 'line-cap': 'round'}, paint: {'line-color': '#ff8a5c', 'line-width': WIDE(2.5)}});
   map.addLayer({id: 'sel', type: 'line', source: 'rivers', filter: ['==', ['get', 'r'], -1], layout: {'line-join': 'round', 'line-cap': 'round'}, paint: {'line-color': '#ff5a1f', 'line-width': WIDE(3.5)}});
+  map.addLayer({id: 'dams', type: 'symbol', source: 'dams', minzoom: 6.5, layout: {'icon-image': 'feat-dam', 'icon-size': ['interpolate', ['linear'], ['zoom'], 7, .7, 12, 1], 'icon-allow-overlap': true}});
+  map.addLayer({id: 'gauges', type: 'circle', source: 'gauges', layout: {'circle-sort-key': ['get', 'sk']}, paint: {'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 4.5, 10, 7, 14, 9], 'circle-color': ['get', 'col'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2}});
   map.addLayer({id: 'feat', type: 'symbol', source: 'feat', minzoom: FEAT_Z, layout: {'icon-image': ['concat', 'feat-', ['get', 'k']], 'icon-size': ['interpolate', ['linear'], ['zoom'], 12, .75, 15, 1], 'icon-allow-overlap': ['step', ['zoom'], false, 14, true], 'symbol-sort-key': ['get', 'sk'], visibility: featOn ? 'visible' : 'none'}});
   map.addLayer({id: 'probe', type: 'circle', source: 'probe', paint: {'circle-radius': 7, 'circle-color': '#ff5a1f', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2.5}});
   map.addLayer({id: 'pins', type: 'symbol', source: 'pins', layout: {'icon-image': ['concat', 'pin-', ['get', 'icon']], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'symbol-sort-key': ['get', 'sk']}});
@@ -464,6 +478,7 @@ Promise.all([decode(), styleReady]).then(([d]) => {
   applyFilters();
   setBase(base);
   buildGrid();
+  if (G.ok) drawGauges();
   renderAll();
   zoomNote();
   map.on('moveend', scheduleFeatures); loadFeatures();
@@ -490,6 +505,11 @@ const wName = f => f.properties.name || f.properties['name:latin'] || f.properti
 function pickPin(pt) {
   const fs = map.queryRenderedFeatures([[pt.x - 3, pt.y - 3], [pt.x + 3, pt.y + 3]], {layers: ['pin-sel', 'pins']});
   return fs.length ? fs[0].properties.id : null;
+}
+function pickGauge(pt) {
+  if (!gaugesOn || !map.getLayer('gauges')) return null;
+  const fs = map.queryRenderedFeatures([[pt.x - 5, pt.y - 5], [pt.x + 5, pt.y + 5]], {layers: ['gauges', 'dams']});
+  return fs[0] || null;
 }
 function pickFeat(pt) {
   if (!map.getLayer('feat') || map.getLayoutProperty('feat', 'visibility') === 'none') return null;
@@ -538,13 +558,15 @@ map.on('mousemove', e => {
     if (!pend) return;
     const ev = pend; pend = null;
     if (mode) { tip.style.opacity = 0; return; }
-    const pid = pickPin(ev.point), fe = pid ? null : pickFeat(ev.point);
-    const f = pid || fe ? null : pickWater(ev.point);
+    const pid = pickPin(ev.point), gf = pid ? null : pickGauge(ev.point), fe = pid || gf ? null : pickFeat(ev.point);
+    const f = pid || fe || gf ? null : pickWater(ev.point);
     const r = f && f.source === 'rivers' ? f.properties.r : -1;
     if (r !== hoverR) { hoverR = r; map.setFilter('hover', ['==', ['get', 'r'], r]); }
-    map.getCanvas().style.cursor = pid || fe || f ? 'pointer' : '';
+    map.getCanvas().style.cursor = pid || gf || fe || f ? 'pointer' : '';
     let html = '';
     if (pid) { const p = data.pins.find(x => x.id === pid); if (p) html = `<b>${esc(p.title)}</b><small>${esc(IC[p.icon]?.label || '')}</small>`; }
+    else if (gf && gf.layer.id === 'gauges') { const g = G.gauges.find(x => x.id === gf.properties.id); if (g) html = `<b>${esc(g.name)}</b><small>${g.q != null ? f1(g.q) + ' m³/s · ' : ''}${esc(g.state.label)}</small>`; }
+    else if (gf) { const d = G.dams.find(x => x.name === gf.properties.name); if (d) html = `<b>яз. ${esc(d.name)}</b><small>${esc(damLine(d))}</small>`; }
     else if (fe) { const tg = JSON.parse(fe.properties.tags || '{}'); html = `<b>${esc(tg.name || FEAT[fe.properties.k][0])}</b><small>${esc(tg.name ? FEAT[fe.properties.k][0] : '')}</small>`; }
     else if (r >= 0) html = `<b>${esc(SYS[r][0] || 'Unnamed river')}</b>`;
     else if (f) { const k = KIND[f.properties.class] || 'Waterway'; html = `<b>${esc(wName(f) || 'Unnamed ' + k.toLowerCase())}</b><small>${esc(k)}</small>`; }
@@ -563,6 +585,8 @@ map.on('click', e => {
   if (mode) return placeAt(e.point, e.lngLat);
   const pid = pickPin(e.point);
   if (pid) return openPin(pid);
+  const gf = pickGauge(e.point);
+  if (gf) return gf.layer.id === 'gauges' ? openGauge(gf.properties.id) : openDam(gf.properties.name);
   const fe = pickFeat(e.point);
   if (fe) return openFeature(fe);
   const f = pickWater(e.point);
@@ -588,7 +612,7 @@ function closeCard() {
 }
 card.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (!b) return;
-  const a = b.dataset.a, fn = cardActions[a]; if (fn) fn(b);
+  const a = b.dataset.a, fn = cardActions[a] || {gauge: x => openGauge(x.dataset.id), dam: x => openDam(x.dataset.name)}[a]; if (fn) fn(b);
 });
 let cardActions = {close: () => closeCard()};
 const padFor = () => wideScreen() ? {left: 390, right: 390, top: 60, bottom: 60} : {left: 24, right: 24, top: innerHeight * .4, bottom: innerHeight * .5};
@@ -625,7 +649,7 @@ function openRiver(r, fly, at) {
     <div class="sec"><div class="lhd"><h3>Elevation profile</h3><button class="btn sm" data-a="prof">Show</button></div><div data-profile></div></div>
     <div class="sec"><p class="sub" style="margin:0">${at ? 'At the spot you clicked' : 'Near the middle of the river'}</p>${condShell()}<div class="cgrid" style="margin-top:8px">${gradShell()}</div></div>`);
   const spot = at || (() => { const st = stemOf(r); return along(st, st.len / 2); })();
-  fillConditions(spot[0], spot[1]); fillGradient(spot[0], spot[1]);
+  fillConditions(spot[0], spot[1], nm); fillGradient(spot[0], spot[1]);
   cardActions = {
     close: () => closeCard(),
     fav: () => {
@@ -648,7 +672,7 @@ function openWater(f, ll) {
   showCard(`<h2>${esc(nm || 'Unnamed ' + k.toLowerCase())}</h2><p class="sub">${esc([sub, k + (f.properties.intermittent == 1 ? ', seasonal' : '')].filter(Boolean).join(' · '))}</p>
     <div class="acts">${favButton(fi >= 0)}<button class="btn blue" data-a="pinhere">Pin here</button><a class="btn" href="https://www.openstreetmap.org/query?lat=${pos[1]}&lon=${pos[0]}#map=17/${pos[1]}/${pos[0]}" target="_blank" rel="noopener">Open in OSM</a></div>
     ${condShell()}`);
-  fillConditions(pos[0], pos[1]);
+  fillConditions(pos[0], pos[1], nm);
   cardActions = {
     close: () => closeCard(),
     fav: () => {
@@ -761,7 +785,7 @@ function openPin(id, fly) {
     </div>
     <div class="sec" data-log></div>
     ${condShell()}<div class="cgrid" style="margin-top:8px">${gradShell()}</div>`);
-  renderLog(p); fillConditions(p.lng, p.lat); fillGradient(p.lng, p.lat);
+  renderLog(p); fillConditions(p.lng, p.lat, p.river); fillGradient(p.lng, p.lat);
   cardActions = {
     close: () => closeCard(),
     edit: () => editPin(p),
@@ -935,15 +959,15 @@ function spark(series, at, w = 300, h = 46) {
 const f1 = v => v == null || !isFinite(v) ? '–' : (Math.round(v * 10) / 10).toString();
 const f0 = v => v == null || !isFinite(v) ? '–' : Math.round(v).toString();
 function condShell() { return `<div class="cond" data-cond><p class="skel">Loading conditions…</p></div>`; }
-async function fillConditions(lng, lat) {
+async function fillConditions(lng, lat, river) {
   const el = card.querySelector('[data-cond]'); if (!el) return;
   const [rw, rf] = await Promise.allSettled([getWeather(lng, lat), getFlow(lng, lat)]);
   if (!el.isConnected) return;
   const w = rw.status === 'fulfilled' ? rw.value : null, f = rf.status === 'fulfilled' ? rf.value : null;
   const now = Date.now(), x = wxAt(w, now), fl = flowAt(f, now), s = sunTimes(now, lat, lng), m = moonAt(now);
-  if (!x && !fl) { el.innerHTML = `<h3>Conditions</h3><p class="hint">Couldn't load weather or flow right now. Check your connection and open this again.</p>${lightCell(s, m)}`; return; }
-  let html = `<h3>Conditions now <span class="when">${hm(now)}</span></h3><div class="cgrid">`;
-  if (fl && !fl.none) html += `<div class="cc wide"><small>River flow (modelled)</small><b>${f1(fl.q)} m³/s <span class="tr">${fl.trend}</span></b><i>${cap(fl.level)} for the past year · next 3 days: ${fl.outlook || '–'}</i>${spark(fl.series, fl.at)}</div>`;
+  if (!x && !fl) { el.innerHTML = `<h3>Conditions</h3><div class="cgrid">${measuredHtml(lng, lat, river)}</div><p class="hint">Couldn't load weather or modelled flow right now. Check your connection and open this again.</p>${lightCell(s, m)}`; return; }
+  let html = `<h3>Conditions now <span class="when">${hm(now)}</span></h3><div class="cgrid">${measuredHtml(lng, lat, river)}`;
+  if (fl && !fl.none) html += `<div class="cc wide"><small>River flow, modelled (GloFAS; less reliable on small rivers)</small><b>${f1(fl.q)} m³/s <span class="tr">${fl.trend}</span></b><i>${cap(fl.level)} for the past year · next 3 days: ${fl.outlook || '–'}</i>${spark(fl.series, fl.at)}</div>`;
   else html += `<div class="cc wide"><small>River flow</small><i>No modelled flow for this spot; the model only covers larger rivers.</i></div>`;
   if (x) html += `<div class="cc"><small>Water (estimate)</small><b>~${f0(x.water)} °C</b><i>from recent air temps</i></div>
     <div class="cc"><small>Air</small><b>${f0(x.air)} °C</b><i>${dayMinMax(w, now)}</i></div>
@@ -1297,7 +1321,8 @@ async function resizePhoto(file) {
 function condChips(c) {
   if (!c) return '';
   const ch = [LIGHT[c.light]];
-  if (c.ql) ch.push(`flow ${c.ql}${c.qt ? ', ' + c.qt : ''}`);
+  if (c.g) ch.push(`gauge ${c.g.q != null ? f1(c.g.q) + ' m³/s' : f0(c.g.h) + ' cm'}, ${c.g.s.toLowerCase()}${c.g.tr ? ', ' + c.g.tr : ''}`);
+  else if (c.ql) ch.push(`modelled flow ${c.ql}${c.qt ? ', ' + c.qt : ''}`);
   if (c.water != null) ch.push(`water ~${f0(c.water)} °C`);
   if (c.air != null) ch.push(`air ${f0(c.air)} °C`);
   if (c.pt) ch.push(`pressure ${c.pt}`);
@@ -1318,7 +1343,7 @@ function workedHere(log) {
   if (log.length < 2) return '';
   const fish = log.filter(e => !e.blank), total = fish.reduce((s, e) => s + (e.n || 1), 0);
   const by = (fn) => { const m = new Map(); for (const e of fish) { const k = fn(e); if (k) m.set(k, (m.get(k) || 0) + (e.n || 1)); } return [...m].sort((a, b) => b[1] - a[1]); };
-  const lures = by(e => (e.lure || '').trim()), light = by(e => e.cond && LIGHT[e.cond.light]), flow = by(e => e.cond && e.cond.ql && `${e.cond.ql}${e.cond.qt ? ', ' + e.cond.qt : ''}`), pres = by(e => e.cond && e.cond.pt), sp = by(e => spName(e));
+  const lures = by(e => (e.lure || '').trim()), light = by(e => e.cond && LIGHT[e.cond.light]), flow = by(e => e.cond && (e.cond.g ? `${e.cond.g.s.toLowerCase()}${e.cond.g.tr ? ', ' + e.cond.g.tr : ''} (gauge)` : e.cond.ql && `${e.cond.ql}${e.cond.qt ? ', ' + e.cond.qt : ''} (modelled)`)), pres = by(e => e.cond && e.cond.pt), sp = by(e => spName(e));
   const top = (a, n = 2) => a.slice(0, n).map(([k, v]) => `${esc(k)} (${v})`).join(', ');
   const rows = [[`${log.length} visits`, `${total} fish · ${log.length - fish.length} blank`]];
   if (sp.length) rows.push(['Species', top(sp, 3)]);
@@ -1336,6 +1361,7 @@ async function recordConditions(pinId, entryId) {
   const [rw, rf] = await Promise.allSettled([getWeather(p.lng, p.lat, Math.min(92, Math.ceil(age) + 6), 2), getFlow(p.lng, p.lat)]);
   const p2 = data.pins.find(x => x.id === pinId), e2 = p2 && (p2.log || []).find(x => x.id === entryId); if (!e2) return;
   e2.cond = snapshot(rw.value, rf.value, e2.t, p2.lng, p2.lat); e2.condPending = false;
+  const gs = gaugeSnap(p2.lng, p2.lat, p2.river, e2.t); if (gs) e2.cond.g = gs;
   save();
   if (selPin === pinId && card.querySelector('[data-log]')) renderLog(p2);
 }
@@ -1471,7 +1497,7 @@ async function openTrip() {
     <div class="scroll"><table class="trip stack"><thead><tr><th>Spot</th><th>Now</th>${days.map((k, j) => `<th>${dayName(k, j)}</th>`).join('')}</tr></thead><tbody>
     ${res.map(r => { const x = wxAt(r.w, Date.now()), fl = flowAt(r.f, Date.now()), s = sunTimes(Date.now(), r.p.lat, r.p.lng);
       return `<tr><td data-l="Spot"><button class="row-b" data-m="go" data-id="${esc(r.p.id)}">${badge(r.p.icon)}<span class="row-t"><b>${esc(r.p.title)}</b><small>${esc(r.p.river || '')}</small></span></button></td>
-      <td data-l="Now">${fl && !fl.none ? `flow <b>${fl.level}</b>, ${fl.trend}<br>` : ''}${x ? `water ~${f0(x.water)} °C<br>` : ''}<span class="mut">light ${hm(s.dawn)}–${hm(s.dusk)}</span></td>${days.map((k, j) => cell(r, k, j)).join('')}</tr>`; }).join('')}
+      <td data-l="Now">${(() => { const [m] = nearGauges(r.p.lng, r.p.lat, r.p.river); return m && m.g.q != null ? `gauge <b>${f1(m.g.q)} m³/s</b>, ${esc(m.g.state.label.toLowerCase())}${trendOf(m.g) ? ', ' + trendOf(m.g) : ''}<br>` : ''; })()}${fl && !fl.none ? `modelled flow <b>${fl.level}</b>, ${fl.trend}<br>` : ''}${x ? `water ~${f0(x.water)} °C<br>` : ''}<span class="mut">light ${hm(s.dawn)}–${hm(s.dusk)}</span></td>${days.map((k, j) => cell(r, k, j)).join('')}</tr>`; }).join('')}
     </tbody></table></div>
     <p class="hint">Weather and modelled flow from Open-Meteo. Dry days are highlighted. Click a spot to go to it.</p>`;
 }
@@ -1502,6 +1528,198 @@ async function cleanPhotos() {
   } catch (e) {}
 }
 setTimeout(cleanPhotos, 15000);
+
+// =====================================================================
+// MEASURED RIVER GAUGES AND DAM RELEASES
+// НИМХ open data (daily 08:00) + МОСВ Iskar real-time system (СУВ-БРИ),
+// prepared hourly by the repo's GitHub Action into data/gauges.json
+// =====================================================================
+const GAUGE_SRC = ['data/gauges.json', 'https://raw.githubusercontent.com/chefhacks/trout-map/main/data/gauges.json'];
+const HIST_SRC = ['data/gauge_history.json', 'https://raw.githubusercontent.com/chefhacks/trout-map/main/data/gauge_history.json'];
+const SUV_LIVE = 'https://gis.suvbri.moew.government.bg/arcgis/rest/services/SUVBRI_DASHBOARD/Dash_Public/MapServer/0/query?where=1%3D1&outFields=stationnumber,waterstand,waterquantity,datetime&returnGeometry=false&f=json';
+let G = {gauges: [], dams: [], generated: null, ok: false, live: false}, GH = null, gaugesOn = true;
+try { gaugesOn = localStorage.getItem('bg-rivers-gauges') !== '0'; } catch (e) {}
+
+async function firstJSON(urls, timeout = 12000) {
+  for (const u of urls) {
+    try {
+      const ac = new AbortController(), tm = setTimeout(() => ac.abort(), timeout);
+      const r = await fetch(u, {cache: 'no-cache', signal: ac.signal}); clearTimeout(tm);
+      if (r.ok) return await r.json();
+    } catch (e) {}
+  }
+  return null;
+}
+async function loadGauges() {
+  const j = await firstJSON(GAUGE_SRC);
+  if (j && Array.isArray(j.gauges)) { G = {...j, ok: true, live: false}; }
+  // try the Iskar system directly for readings newer than the last hourly fetch (works only if its server allows it)
+  try {
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 8000);
+    const r = await fetch(SUV_LIVE, {signal: ac.signal}); clearTimeout(tm);
+    const lj = r.ok ? await r.json() : null;
+    for (const f of (lj && lj.features) || []) {
+      const a = f.attributes || {}, id = 's' + String(a.stationnumber || '').split('/')[0].trim();
+      const g = G.gauges.find(x => x.id === id);
+      if (g && a.datetime && (!g.t || a.datetime > g.t) && (a.waterquantity != null || a.waterstand != null)) {
+        g.t = a.datetime; g.q = a.waterquantity; g.h = a.waterstand; G.live = true;
+      }
+    }
+  } catch (e) {}
+  for (const g of G.gauges) g.state = gaugeState(g);
+  if (D) drawGauges();
+  gaugeStatus();
+}
+async function loadHistory() { if (!GH) GH = (await firstJSON(HIST_SRC)) || {}; return GH; }
+
+const nrm = s => String(s || '').toLowerCase().replace(/\b(р|река|яз|язовир)\.?\s/g, ' ').replace(/[„“"'«»().,;:–—-]/g, ' ').replace(/\s+/g, ' ').trim();
+const GCOL = {red: '#d32f2f', orange: '#f57c00', yellow: '#e9b400', vlow: '#9c5a1c', low: '#d39b2a', avg: '#2e7d32', high: '#1565c0', vhigh: '#6a1b9a', ok: '#2e7d32', none: '#8a94a3'};
+function gaugeState(g) {
+  if (g.q == null) return {k: 'none', label: g.h != null ? 'Level only' : 'No reading today'};
+  if (g.qthr) {
+    const [y, o, r] = g.qthr;
+    if (r != null && g.q >= r) return {k: 'red', label: 'Above the red flood threshold'};
+    if (o != null && g.q >= o) return {k: 'orange', label: 'Above the orange flood threshold'};
+    if (y != null && g.q >= y) return {k: 'yellow', label: 'Above the yellow flood threshold'};
+  }
+  if (g.qmean > 0) {
+    const x = g.q / g.qmean;
+    if (x < 0.4) return {k: 'vlow', label: 'Very low', x};
+    if (x < 0.75) return {k: 'low', label: 'Low', x};
+    if (x < 1.33) return {k: 'avg', label: 'About average', x};
+    if (x < 2.5) return {k: 'high', label: 'High', x};
+    return {k: 'vhigh', label: 'Very high', x};
+  }
+  return {k: 'ok', label: g.qthr ? 'Below flood thresholds' : 'Reading available'};
+}
+const trendOf = g => g.dh != null ? (g.dh >= 3 ? 'rising' : g.dh <= -3 ? 'falling' : 'steady') : (g.q24 != null && g.q != null && g.q24 > 0 ? qtrend(g.q / g.q24).replace('dropping', 'falling') : '');
+function ago(t) {
+  if (!t) return 'no date';
+  const h = (Date.now() - t) / 36e5, d = new Date(t);
+  const when = d.toLocaleString(undefined, {weekday: 'short', hour: '2-digit', minute: '2-digit'});
+  return h < 20 ? `today ${hm(t)}` : h < 44 ? `yesterday ${hm(t)}` : when;
+}
+const stale = g => !g.t || Date.now() - g.t > 50 * 36e5;
+const srcName = g => g.src === 'suvbri' ? 'МОСВ Iskar real-time system' : 'НИМХ (daily 08:00 reading)';
+const srcLink = g => g.src === 'suvbri' ? 'https://gis.suvbri.moew.government.bg/arcgis/apps/dashboards/fcf9bf003e2d4d4eb41ab0c9bb450e04' : 'https://info.meteo.bg/openData/river-runoff/';
+
+function gaugesFC() {
+  return {type: 'FeatureCollection', features: G.gauges.filter(g => isFinite(g.lng) && isFinite(g.lat)).map(g => ({type: 'Feature',
+    properties: {id: g.id, col: stale(g) ? GCOL.none : GCOL[g.state.k], sk: g.q == null ? 0 : 1}, geometry: {type: 'Point', coordinates: [g.lng, g.lat]}}))};
+}
+function damsFC() {
+  return {type: 'FeatureCollection', features: G.dams.filter(d => isFinite(d.lng) && isFinite(d.lat)).map(d => ({type: 'Feature',
+    properties: {name: d.name}, geometry: {type: 'Point', coordinates: [d.lng, d.lat]}}))};
+}
+function drawGauges() {
+  if (!map.getSource('gauges')) return;
+  map.getSource('gauges').setData(gaugesFC());
+  map.getSource('dams').setData(damsFC());
+  for (const l of ['gauges', 'gauge-lbl', 'dams']) if (map.getLayer(l)) map.setLayoutProperty(l, 'visibility', gaugesOn ? 'visible' : 'none');
+}
+function gaugeStatus() {
+  const el = $('gaugenote'); if (!el) return;
+  if (!G.ok) { el.innerHTML = "Gauge data isn't available yet. It's prepared hourly on GitHub; open the page from the website or check your connection."; return; }
+  const n = G.gauges.filter(g => g.q != null && !stale(g)).length, gen = G.generated ? new Date(G.generated) : null;
+  el.innerHTML = `<b>${n} gauges with a current reading, ${G.dams.length} dams.</b> Updated ${gen ? ago(+gen) : '–'}${G.live ? '; Iskar basin gauges read live' : ''}. Sources: НИМХ open data (processed) and the МОСВ Iskar real-time system.`;
+}
+
+function nearGauges(lng, lat, river, n = 1) {
+  const rv = nrm(river), out = [];
+  for (const g of G.gauges) {
+    if (!isFinite(g.lng)) continue;
+    const d = km([lng, lat], [g.lng, g.lat]), same = rv && nrm(g.river) && (nrm(g.river) === rv || nrm(g.river).includes(rv) || rv.includes(nrm(g.river)));
+    if ((same && d < 60) || d < 12) out.push({g, d, same});
+  }
+  return out.sort((a, b) => (b.same - a.same) || (b.g.q != null) - (a.g.q != null) || a.d - b.d).slice(0, n);
+}
+function nearDams(lng, lat, maxKm = 30, n = 2) {
+  return G.dams.filter(d => isFinite(d.lng)).map(d => ({d, k: km([lng, lat], [d.lng, d.lat])})).filter(o => o.k < maxKm).sort((a, b) => a.k - b.k).slice(0, n);
+}
+function damLine(d) {
+  const bits = [];
+  if (d.qout != null) bits.push(`releasing ${f1(d.qout)} m³/s`);
+  if (d.qin != null) bits.push(`inflow ${f1(d.qin)}`);
+  if (d.spill > 0) bits.push(`spilling ${f1(d.spill)}`);
+  return bits.join(' · ');
+}
+const releasingHard = d => d.qout != null && d.qin != null && d.qout > Math.max(1, d.qin * 1.5);
+
+// measured-flow block used inside the conditions card
+function measuredHtml(lng, lat, river) {
+  if (!G.ok) return '';
+  const [m] = nearGauges(lng, lat, river), dams = nearDams(lng, lat);
+  let h = '';
+  if (m) {
+    const g = m.g, tr = trendOf(g), st = g.state;
+    h += `<button class="cc wide gcell" data-a="gauge" data-id="${esc(g.id)}"><small>Measured at gauge · ${esc(g.name)} · ${f1(m.d)} km away${m.same ? '' : ' (another river)'}</small>
+      ${g.q != null ? `<b>${f1(g.q)} m³/s <span class="tr">${tr}</span></b>` : g.h != null ? `<b>${f0(g.h)} cm <span class="tr">${tr}</span></b>` : '<b>No reading today</b>'}
+      <i><span class="gdot" style="background:${GCOL[st.k]}"></span>${esc(st.label)}${st.x ? ` (${Math.round(st.x * 100)}% of the long-term average)` : ''}${g.h != null && g.q != null ? ` · level ${f0(g.h)} cm` : ''}${g.dh != null ? `, ${g.dh > 0 ? '+' : ''}${f0(g.dh)} cm in 24 h` : ''}</i>
+      <i>${ago(g.t)}${stale(g) ? ' · old reading' : ''} · ${esc(srcName(g))}</i></button>`;
+  }
+  for (const {d, k} of dams) {
+    h += `<button class="cc wide gcell" data-a="dam" data-name="${esc(d.name)}"><small>Dam ${f0(k)} km away · ${esc(d.name)}</small><b>${d.qout != null ? f1(d.qout) + ' m³/s out' : (d.pct != null ? f0(d.pct) + '% full' : '–')}</b>
+      <i>${esc(damLine(d))}${d.pct != null ? ` · ${f0(d.pct)}% full` : ''} · ${d.t ? new Date(d.t).toLocaleDateString(undefined, {day: 'numeric', month: 'short'}) : ''}</i>${releasingHard(d) ? '<i class="warn-t">Releasing much more than it receives: expect higher, faster water below it.</i>' : ''}</button>`;
+  }
+  return h;
+}
+
+// gauge reading to store with a log entry (only if it was taken close to the visit)
+function gaugeSnap(lng, lat, river, T) {
+  if (!G.ok) return null;
+  const [m] = nearGauges(lng, lat, river); if (!m || !m.g.t) return null;
+  const g = m.g, win = g.src === 'nimh' ? 30 * 36e5 : 8 * 36e5;
+  if (Math.abs(T - g.t) > win) return null;
+  return {n: g.name, q: g.q, h: g.h, s: g.state.label, tr: trendOf(g), d: Math.round(m.d)};
+}
+
+// ---------- Gauge and dam cards
+async function openGauge(id) {
+  const g = G.gauges.find(x => x.id === id); if (!g) return;
+  selPin = ''; selR = -1; draft = null; refreshPins(); map.setFilter('sel', ['==', ['get', 'r'], -1]);
+  const st = g.state, tr = trendOf(g);
+  const thr = g.qthr ? `<dt>Flood thresholds</dt><dd>${g.qthr.map(f0).join(' / ')} m³/s (yellow / orange / red)</dd>` : '';
+  showCard(`<div class="ph"><span class="badge" style="background:${GCOL[st.k]}">${svg('M4 20h16M7 20V9M12 20V4M17 20v-7', 2.2)}</span><div><h2>${esc(g.name)}</h2><p class="sub">River gauge · ${esc(srcName(g))}</p></div></div>
+    <div class="cgrid" style="margin-top:12px">
+      <div class="cc"><small>Discharge</small><b>${g.q != null ? f1(g.q) + ' m³/s' : '–'}</b><i>${esc(st.label)}</i></div>
+      <div class="cc"><small>Water level</small><b>${g.h != null ? f0(g.h) + ' cm' : '–'}</b><i>${g.dh != null ? `${g.dh > 0 ? '+' : ''}${f0(g.dh)} cm in 24 h` : tr || ''}</i></div>
+    </div>
+    <dl class="meta"><dt>Reading</dt><dd>${ago(g.t)}${stale(g) ? ' (old)' : ''}</dd>${g.qmean ? `<dt>Long-term flow</dt><dd>average ${f1(g.qmean)} m³/s${g.qmin != null ? ` · min ${f1(g.qmin)}` : ''}${g.qmax != null ? ` · max ${f0(g.qmax)}` : ''}</dd>` : ''}${thr}<dt>Station</dt><dd>${esc(g.num || g.id)}</dd></dl>
+    <div class="sec"><h3>Recent readings</h3><div data-ghist><p class="skel">Loading history…</p></div></div>
+    <div class="acts"><button class="btn blue" data-a="gpin">Pin this gauge</button><a class="btn" href="${srcLink(g)}" target="_blank" rel="noopener">Source</a></div>
+    <p class="hint">${g.src === 'nimh' ? 'НИМХ open data: level measured at 08:00; discharge from provisional rating curves. Processed for this app.' : 'МОСВ Iskar basin real-time system (СУВ-БРИ), open data. Flood thresholds are set by the system.'}</p>`);
+  cardActions = {close: () => closeCard(), gpin: () => { draft = {id: uid(), lng: g.lng, lat: g.lat, river: g.river || '', title: 'Gauge ' + g.name, desc: '', icon: 'note', created: Date.now(), updated: Date.now(), isNew: true}; editPin(draft); }};
+  const box = card.querySelector('[data-ghist]'), H = (await loadHistory())[g.id] || [];
+  if (!box.isConnected) return;
+  const useQ = H.some(p => p[1] != null), pts = H.filter(p => (useQ ? p[1] : p[2]) != null);
+  if (pts.length < 2) { box.innerHTML = '<p class="hint">History builds up as the hourly fetch runs; check back in a few days.</p>'; return; }
+  const W = 320, Hh = 120, L = 36, B = 20, t0 = pts[0][0], t1 = pts[pts.length - 1][0], vs = pts.map(p => useQ ? p[1] : p[2]);
+  let lo = Math.min(...vs), hi = Math.max(...vs); if (g.qmean && useQ) { lo = Math.min(lo, g.qmean); hi = Math.max(hi, g.qmean); } if (hi === lo) hi = lo + 1;
+  const sx = t => L + (t - t0) / ((t1 - t0) || 1) * (W - L - 6), sy = v => 6 + (1 - (v - lo) / (hi - lo)) * (Hh - B - 6);
+  const line = pts.map((p, k) => `${k ? 'L' : 'M'}${sx(p[0]).toFixed(1)},${sy(useQ ? p[1] : p[2]).toFixed(1)}`).join('');
+  const avg = g.qmean && useQ ? `<line x1="${L}" x2="${W - 6}" y1="${sy(g.qmean)}" y2="${sy(g.qmean)}" stroke="var(--mute)" stroke-dasharray="3 3"/><text x="${W - 6}" y="${sy(g.qmean) - 3}" text-anchor="end">average</text>` : '';
+  const dl = t => new Date(t).toLocaleDateString(undefined, {day: 'numeric', month: 'short'});
+  box.innerHTML = `<div class="prof"><svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Recent ${useQ ? 'discharge' : 'water level'} at ${esc(g.name)}">
+    ${avg}<path d="${line}" fill="none" stroke="var(--blue2)" stroke-width="2"/>${pts.length < 60 ? pts.map(p => `<circle cx="${sx(p[0])}" cy="${sy(useQ ? p[1] : p[2])}" r="2.2" fill="var(--blue2)"/>`).join('') : ''}
+    <g class="ax"><text x="${L - 4}" y="${sy(hi) + 4}" text-anchor="end">${f1(hi)}</text><text x="${L - 4}" y="${sy(lo) + 4}" text-anchor="end">${f1(lo)}</text>
+    <text x="${L}" y="${Hh - 4}">${dl(t0)}</text><text x="${W - 6}" y="${Hh - 4}" text-anchor="end">${dl(t1)}</text></g></svg>
+    <p class="hint">${useQ ? 'Discharge, m³/s' : 'Water level, cm'} · ${pts.length} readings</p></div>`;
+}
+function openDam(name) {
+  const d = G.dams.find(x => x.name === name); if (!d) return;
+  selPin = ''; selR = -1; draft = null; refreshPins(); map.setFilter('sel', ['==', ['get', 'r'], -1]);
+  showCard(`<div class="ph"><span class="badge sq" style="background:${FEAT.dam[1]}">${svg(FEAT.dam[2], 2.2)}</span><div><h2>${esc(d.name)}</h2><p class="sub">Dam and reservoir · ${d.t ? new Date(d.t).toLocaleDateString(undefined, {weekday: 'short', day: 'numeric', month: 'short'}) : ''}</p></div></div>
+    <div class="cgrid" style="margin-top:12px">
+      <div class="cc"><small>Release (outflow)</small><b>${d.qout != null ? f1(d.qout) + ' m³/s' : '–'}</b><i>daily average</i></div>
+      <div class="cc"><small>Inflow</small><b>${d.qin != null ? f1(d.qin) + ' m³/s' : '–'}</b><i>daily average</i></div>
+      <div class="cc"><small>Filled</small><b>${d.pct != null ? f0(d.pct) + '%' : '–'}</b><i>${d.vol != null ? f1(d.vol) + ' of ' + f1(d.cap) + ' million m³' : ''}</i></div>
+      <div class="cc"><small>Spill or bottom outlet</small><b>${d.spill != null ? f1(d.spill) + ' m³/s' : '–'}</b><i>${d.dvol != null ? `volume ${d.dvol > 0 ? '+' : ''}${f1(d.dvol)} M m³ since yesterday` : ''}</i></div>
+    </div>
+    ${releasingHard(d) ? '<p class="desc warn-t">Releasing much more than it receives: water below the dam is likely higher and faster than usual.</p>' : ''}
+    <p class="hint">Releases from dams, especially hydropower, can change the river level within minutes. These are daily averages from the МОСВ reservoir table (Iskar real-time system), so short peaks don't show. Location from OpenStreetMap.</p>
+    <div class="acts"><a class="btn" href="https://suvbri.moew.government.bg/statedata/index" target="_blank" rel="noopener">Source</a></div>`);
+  cardActions = {close: () => closeCard()};
+}
 
 // ---------- Panel lists
 const TABS = ['fav', 'pins', 'map'];
@@ -1718,6 +1936,9 @@ for (const [id] of WW) $('w-' + id).addEventListener('change', e => {
   wwOn[id] = e.target.checked;
   if (D) map.setLayoutProperty('ww-' + id, 'visibility', wwOn[id] ? 'visible' : 'none');
 });
+$('gaugesChk').checked = gaugesOn;
+$('gaugesChk').addEventListener('change', e => { gaugesOn = e.target.checked; try { localStorage.setItem('bg-rivers-gauges', gaugesOn ? '1' : '0'); } catch (err) {} if (D) drawGauges(); });
+loadGauges();
 $('feat').checked = featOn;
 $('feat').addEventListener('change', e => { featOn = e.target.checked; try { localStorage.setItem('bg-rivers-feat', featOn ? '1' : '0'); } catch (err) {} loadFeatures(); });
 $('myLocBtn').addEventListener('click', () => { setMode(null); pinMyLocation(); });
