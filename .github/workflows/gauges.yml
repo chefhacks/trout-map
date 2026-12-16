@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['scripts/fetch_gauges.py', '.github/workflows/gauges.yml']
+    paths: ['scripts/fetch_gauges.py', 'scripts/fetch_waters.py', '.github/workflows/gauges.yml']
 
 permissions:
   contents: write
@@ -25,6 +25,9 @@ jobs:
         run: sudo apt-get install -y -qq poppler-utils >/dev/null
       - name: Fetch gauges and dams
         run: python3 scripts/fetch_gauges.py
+      - name: Refresh the water-body index (monthly)
+        run: python3 scripts/fetch_waters.py
+        continue-on-error: true
       - name: Commit data if it changed
         run: |
           git config user.name 'gauge-bot'

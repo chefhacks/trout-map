@@ -1,0 +1,8 @@
+{
+ "run": "2026-12-16T21:14:13+00:00",
+ "errors": [
+  "https://overpass-api.de/api/interpreter: HTTPError: HTTP Error 502: Bad Gateway # 502 Gateway Timeout\n\nThis Overpass API server is currently at capacity. All query workers are busy\nand the request queue is full.\n\n## What to do\n\nRetry your request using exponential backoff: wait a short interval, then retry.\nIf the request fails again, double the wait time and retry again.\n\n## For heavy or automated use\n\nThis public endpoint is intended for browser-based and human-operated too",
+  "https://overpass.private.coffee/api/interpreter: JSONDecodeError: Expecting value: line 1 column 1 (char 0) "
+ ],
+ "elements": 12676
+}
