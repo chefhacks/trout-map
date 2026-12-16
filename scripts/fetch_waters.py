@@ -50,8 +50,9 @@ def main():
         return 0
     q = ('[out:json][timeout:300][maxsize:536870912];area["ISO3166-1"="BG"][admin_level=2]->.a;'
          '(nwr["natural"="water"](area.a);nwr["landuse"~"^(reservoir|basin|aquaculture)$"](area.a);nwr["water"~"^(reservoir|fishpond|pond|lake|basin|oxbow|lagoon)$"](area.a););'
-         'out tags center bb;')
+         'out tags bb;')
     data, last = None, None
+    status = {'run': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'errors': []}
     for ep in OVERPASS:
         try:
             req = urllib.request.Request(ep, data=urllib.parse.urlencode({'data': q}).encode(), headers={'User-Agent': UA})
@@ -60,14 +61,25 @@ def main():
             break
         except Exception as e:
             last = e
-            print('overpass failed', ep, e, flush=True)
-    if data is None:
+            body = ''
+            try:
+                body = e.read().decode('utf-8', 'replace')[:400]
+            except Exception:
+                pass
+            status['errors'].append(f'{ep}: {type(e).__name__}: {e} {body}'[:600])
+            print('overpass failed', ep, e, body, flush=True)
+    if data is not None and data.get('remark'):
+        status['errors'].append('remark: ' + str(data['remark'])[:400])
+    status['elements'] = len((data or {}).get('elements', []))
+    json.dump(status, open(os.path.join(ROOT, 'data', 'waters_status.json'), 'w'), indent=1)
+    if data is None or not data.get('elements'):
         print('ERROR no data', last)
         return 0  # keep the old file; don't fail the gauge job
     rows, seen = [], set()
     for el in data.get('elements', []):
-        t, b, c = el.get('tags') or {}, el.get('bounds'), el.get('center')
-        if not c or not b or el['type'] == 'node':
+        t, b = el.get('tags') or {}, el.get('bounds')
+        c = {'lon': (b['minlon'] + b['maxlon']) / 2, 'lat': (b['minlat'] + b['maxlat']) / 2} if b else None
+        if not c or el['type'] == 'node':
             continue
         if t.get('water') in SKIP_WATER or t.get('leisure') == 'swimming_pool' or t.get('waterway'):
             continue
