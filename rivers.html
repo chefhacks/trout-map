@@ -104,7 +104,7 @@ h1{margin:0;font-size:22px;line-height:1.1;font-weight:600;letter-spacing:-.01em
   <button class="btn" id="myLocBtn" title="Pin my current location" aria-label="Pin my current location"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7.5"/></svg></button></div>
   <div class="search">
    <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-   <input id="q" type="search" placeholder="Find a river or one of your pins" autocomplete="off" aria-label="Find a river or pin">
+   <input id="q" type="search" placeholder="Find a river, lake or one of your pins" autocomplete="off" aria-label="Find a river or pin">
   </div>
   <div class="menu" id="menu" hidden></div>
  </div>
@@ -137,6 +137,11 @@ h1{margin:0;font-size:22px;line-height:1.1;font-weight:600;letter-spacing:-.01em
     <p class="note" id="zoomnote"></p>
    </div>
    <div>
+    <p class="lbl">Lakes and ponds</p>
+    <label class="chk"><input type="checkbox" id="watersChk" checked> Lakes, reservoirs, fish ponds and ponds</label>
+    <p class="note" id="watnote">Loading the lake index…</p>
+   </div>
+   <div>
     <p class="lbl">Measured river data</p>
     <label class="chk"><input type="checkbox" id="gaugesChk" checked> River gauges (НИМХ and the Iskar real-time system) and dam releases</label>
     <p class="note" id="gaugenote">Loading gauges…</p>
@@ -148,7 +153,7 @@ h1{margin:0;font-size:22px;line-height:1.1;font-weight:600;letter-spacing:-.01em
     <p class="note" id="featnote"></p>
     <p class="note" id="bulletin"></p>
    </div>
-   <p class="foot">Rivers: OpenStreetMap <code>waterway=river</code>, built into this file and clipped to Bulgaria. Streams, canals, ditches and drains load live from OpenFreeMap's weekly OpenStreetMap tiles. Fishing features: OpenStreetMap via Overpass. River gauges: НИМХ open data (processed) and МОСВ Iskar basin real-time system (СУВ-БРИ); dam data from МОСВ. Weather, modelled flow and elevation: Open-Meteo (GloFAS, Copernicus DEM). Your pins, logs and photos are kept in this browser only. <span id="perf"></span></p>
+   <p class="foot">Rivers: OpenStreetMap <code>waterway=river</code>, built into this file and clipped to Bulgaria. Streams, canals, ditches and drains load live from OpenFreeMap's weekly OpenStreetMap tiles. Lakes and ponds: shapes from OpenFreeMap tiles, names and types from an OpenStreetMap index (© OpenStreetMap contributors). Fishing features: OpenStreetMap via Overpass. River gauges: НИМХ open data (processed) and МОСВ Iskar basin real-time system (СУВ-БРИ); dam data from МОСВ. Weather, modelled flow and elevation: Open-Meteo (GloFAS, Copernicus DEM). Your pins, logs and photos are kept in this browser only. <span id="perf"></span></p>
   </section>
  </div>
 </aside>
@@ -463,6 +468,10 @@ Promise.all([decode(), styleReady]).then(([d]) => {
     paint: {'line-color': WCOL[id][base], 'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 12, w[0], 14, w[1], 17, w[2]],
             'line-opacity': ['case', ['==', ['get', 'intermittent'], 1], .6, .95], ...(dash ? {'line-dasharray': [3, 2]} : {})}
   });
+  map.addLayer({id: 'water-fill', type: 'fill', source: 'omt', 'source-layer': 'water', filter: ['all', ['in', ['get', 'class'], ['literal', ['lake', 'pond', 'dock']]], ['!=', ['get', 'brunnel'], 'tunnel']],
+    layout: {visibility: watersOn ? 'visible' : 'none'}, paint: {'fill-color': '#2563eb', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 6, .55, 12, .35]}});
+  map.addLayer({id: 'water-line', type: 'line', source: 'omt', 'source-layer': 'water', minzoom: 9, filter: ['in', ['get', 'class'], ['literal', ['lake', 'pond', 'dock']]],
+    layout: {visibility: watersOn ? 'visible' : 'none'}, paint: {'line-color': '#2563eb', 'line-width': ['interpolate', ['linear'], ['zoom'], 9, .6, 15, 1.8], 'line-opacity': .9}});
   map.addLayer({id: 'border', type: 'line', source: 'outline', paint: {'line-color': '#6b4a8a', 'line-opacity': .55, 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 1, 10, 2.2], 'line-dasharray': [3, 2]}});
   map.addLayer({id: 'river-halo', type: 'line', source: 'rivers', layout: {'line-join': 'round', 'line-cap': 'round'}, paint: {'line-color': HALO[base], 'line-width': WIDE(2)}});
   map.addLayer({id: 'river', type: 'line', source: 'rivers', layout: {'line-join': 'round', 'line-cap': 'round'}, paint: {'line-color': INK[base], 'line-width': WIDTH, 'line-opacity': ['match', ['get', 'k'], 0, .75, 1]}});
@@ -481,6 +490,7 @@ Promise.all([decode(), styleReady]).then(([d]) => {
   setBase(base);
   buildGrid();
   if (G.ok) drawGauges();
+  setTimeout(backfillElev, 2500);
   renderAll();
   zoomNote();
   map.on('moveend', scheduleFeatures); loadFeatures();
@@ -562,15 +572,17 @@ map.on('mousemove', e => {
     if (mode) { tip.style.opacity = 0; return; }
     const pid = pickPin(ev.point), gf = pid ? null : pickGauge(ev.point), fe = pid || gf ? null : pickFeat(ev.point);
     const f = pid || fe || gf ? null : pickWater(ev.point);
+    const lk = !pid && !fe && !gf && !f && watersOn && map.getLayer('water-fill') ? map.queryRenderedFeatures(ev.point, {layers: ['water-fill']})[0] : null;
     const r = f && f.source === 'rivers' ? f.properties.r : -1;
     if (r !== hoverR) { hoverR = r; map.setFilter('hover', ['==', ['get', 'r'], r]); }
-    map.getCanvas().style.cursor = pid || gf || fe || f ? 'pointer' : '';
+    map.getCanvas().style.cursor = pid || gf || fe || f || lk ? 'pointer' : '';
     let html = '';
     if (pid) { const p = data.pins.find(x => x.id === pid); if (p) html = `<b>${esc(p.title)}</b><small>${esc(IC[p.icon]?.label || '')}</small>`; }
     else if (gf && gf.layer.id === 'gauges') { const g = G.gauges.find(x => x.id === gf.properties.id); if (g) html = `<b>${esc(g.name)}</b><small>${g.q != null ? f1(g.q) + ' m³/s · ' : ''}${esc(g.state.label)}</small>`; }
     else if (gf) { const d = G.dams.find(x => x.name === gf.properties.name); if (d) html = `<b>яз. ${esc(d.name)}</b><small>${esc(damLine(d))}</small>`; }
     else if (fe) { const tg = JSON.parse(fe.properties.tags || '{}'); html = `<b>${esc(tg.name || FEAT[fe.properties.k][0])}</b><small>${esc(tg.name ? FEAT[fe.properties.k][0] : '')}</small>`; }
     else if (r >= 0) html = `<b>${esc(SYS[r][0] || 'Unnamed river')}</b>`;
+    else if (lk) { const wa = waterAt(ev.lngLat.lng, ev.lngLat.lat), ty = wa ? wa.type : (lk.properties.class === 'pond' ? 'pond' : 'lake'); html = `<b>${esc(wa ? watLabel(wa) : WTYPE[ty])}</b><small>${esc(wa && wa.name ? WTYPE[ty] : '')}</small>`; }
     else if (f) { const k = KIND[f.properties.class] || 'Waterway'; html = `<b>${esc(wName(f) || 'Unnamed ' + k.toLowerCase())}</b><small>${esc(k)}</small>`; }
     if (html) {
       tip.innerHTML = html;
@@ -592,7 +604,10 @@ map.on('click', e => {
   const fe = pickFeat(e.point);
   if (fe) return openFeature(fe);
   const f = pickWater(e.point);
-  if (!f) return closeCard();
+  if (!f) {
+    const lk = watersOn && map.getLayer('water-fill') ? map.queryRenderedFeatures(e.point, {layers: ['water-fill']})[0] : null;
+    return lk ? openLake(e.lngLat.lng, e.lngLat.lat, lk.properties.class) : closeCard();
+  }
   if (f.source === 'rivers') return openRiver(f.properties.r, false, [e.lngLat.lng, e.lngLat.lat]);
   openWater(f, e.lngLat);
 });
@@ -693,6 +708,11 @@ function goFav(id) {
     if (r >= 0) return openRiver(r, true);
     return flyBox(fav.bbox);
   }
+  if (fav.kind === 'lake') {
+    if (fav.bbox) map.fitBounds([[fav.bbox[0], fav.bbox[1]], [fav.bbox[2], fav.bbox[3]]], {padding: padFor(), maxZoom: 15, duration: reduce ? 0 : 900});
+    else map.easeTo({center: [fav.lng, fav.lat], zoom: Math.max(map.getZoom(), 14), padding: padFor(), duration: reduce ? 0 : 900});
+    return openLake(fav.lng, fav.lat, fav.wtype === 'pond' ? 'pond' : 'lake');
+  }
   closeCard();
   map.easeTo({center: [fav.lng, fav.lat], zoom: Math.max(map.getZoom(), 14.5), padding: padFor(), duration: reduce ? 0 : 900});
 }
@@ -715,13 +735,14 @@ function startAdd(riverHint) {
 $('addBtn').addEventListener('click', () => mode ? setMode(null) : startAdd());
 $('bannerCancel').addEventListener('click', () => setMode(null));
 function placeAt(pt, ll) {
-  const s = snap(pt) || {lng: +ll.lng.toFixed(6), lat: +ll.lat.toFixed(6), river: '', kind: ''};
+  const wIn = WAT && watersOn ? waterAt(ll.lng, ll.lat) : null;
+  const s = snap(pt) || {lng: +ll.lng.toFixed(6), lat: +ll.lat.toFixed(6), river: wIn ? wIn.name : '', kind: wIn ? 'lake' : ''};
   if (mode && mode.move) {
     const p = data.pins.find(x => x.id === mode.move);
     setMode(null);
     if (!p) return;
     const old = {lng: p.lng, lat: p.lat, river: p.river};
-    Object.assign(p, {lng: s.lng, lat: s.lat, river: s.river || p.river, updated: Date.now()}); save();
+    Object.assign(p, {lng: s.lng, lat: s.lat, river: s.river || p.river, updated: Date.now()}); delete p.elev; save(); ensureElev(p);
     openPin(p.id);
     toast('Pin moved', () => { Object.assign(p, old); save(); openPin(p.id); });
     return;
@@ -759,7 +780,7 @@ function editPin(p) {
   $('pinForm').addEventListener('submit', e => {
     e.preventDefault(); sync();
     const prev = data.pins.find(x => x.id === d.id);
-    const rec = {id: d.id, lng: d.lng, lat: d.lat, river: d.river, icon: d.icon, title: d.title.trim() || $('pTitle').placeholder, desc: d.desc.trim(), created: d.created, updated: Date.now(), log: (prev && prev.log) || d.log || []};
+    const rec = {id: d.id, lng: d.lng, lat: d.lat, river: d.river, icon: d.icon, title: d.title.trim() || $('pTitle').placeholder, desc: d.desc.trim(), created: d.created, updated: Date.now(), log: (prev && prev.log) || d.log || [], elev: prev && prev.lng === d.lng && prev.lat === d.lat ? prev.elev : undefined};
     const i = data.pins.findIndex(x => x.id === d.id);
     if (i >= 0) data.pins[i] = rec; else data.pins.unshift(rec);
     draft = null; save(); openPin(rec.id);
@@ -778,7 +799,7 @@ function openPin(id, fly) {
   const ic = IC[p.icon] || IC.flag, coord = `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`;
   showCard(`<div class="ph">${badge(p.icon)}<div><h2>${esc(p.title)}</h2><p class="sub">${esc(ic.label)}${p.river ? ' · ' + esc(p.river) : ''}</p></div></div>
     ${p.desc ? `<p class="desc">${esc(p.desc)}</p>` : ''}
-    <dl class="meta"><dt>Location</dt><dd>${coord}</dd><dt>Added</dt><dd>${dfmt(p.created)}${p.updated - p.created > 60000 ? ` · edited ${dfmt(p.updated)}` : ''}</dd></dl>
+    <dl class="meta"><dt>Location</dt><dd>${coord}</dd><dt>Elevation</dt><dd data-pelev="${esc(p.id)}">${p.elev != null ? p.elev + ' m a.s.l.' : 'looking up…'}</dd><dt>Added</dt><dd>${dfmt(p.created)}${p.updated - p.created > 60000 ? ` · edited ${dfmt(p.updated)}` : ''}</dd></dl>
     <div class="acts" id="pinActs">
       <button class="btn" data-a="edit">Edit</button><button class="btn" data-a="move">Move</button><button class="btn" data-a="copy">Copy location</button>
       <a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}" target="_blank" rel="noopener">Directions</a>
@@ -787,7 +808,8 @@ function openPin(id, fly) {
     </div>
     <div class="sec" data-log></div>
     ${condShell()}<div class="cgrid" style="margin-top:8px">${gradShell()}</div>`);
-  renderLog(p); fillConditions(p.lng, p.lat, p.river); fillGradient(p.lng, p.lat);
+  const inLake = WAT && waterAt(p.lng, p.lat) && !nearestRiver(p.lng, p.lat, 0.15);
+  renderLog(p); fillConditions(p.lng, p.lat, p.river, inLake ? {water: true} : {}); fillGradient(p.lng, p.lat); ensureElev(p);
   cardActions = {
     close: () => closeCard(),
     edit: () => editPin(p),
@@ -961,15 +983,16 @@ function spark(series, at, w = 300, h = 46) {
 const f1 = v => v == null || !isFinite(v) ? '–' : (Math.round(v * 10) / 10).toString();
 const f0 = v => v == null || !isFinite(v) ? '–' : Math.round(v).toString();
 function condShell() { return `<div class="cond" data-cond><p class="skel">Loading conditions…</p></div>`; }
-async function fillConditions(lng, lat, river) {
+async function fillConditions(lng, lat, river, opt = {}) {
   const el = card.querySelector('[data-cond]'); if (!el) return;
-  const [rw, rf] = await Promise.allSettled([getWeather(lng, lat), getFlow(lng, lat)]);
+  const [rw, rf] = await Promise.allSettled([getWeather(lng, lat), opt.water ? Promise.reject('lake') : getFlow(lng, lat)]);
   if (!el.isConnected) return;
   const w = rw.status === 'fulfilled' ? rw.value : null, f = rf.status === 'fulfilled' ? rf.value : null;
   const now = Date.now(), x = wxAt(w, now), fl = flowAt(f, now), s = sunTimes(now, lat, lng), m = moonAt(now);
   if (!x && !fl) { el.innerHTML = `<h3>Conditions</h3><div class="cgrid">${measuredHtml(lng, lat, river)}</div><p class="hint">Couldn't load weather or modelled flow right now. Check your connection and open this again.</p>${lightCell(s, m)}`; return; }
-  let html = `<h3>Conditions now <span class="when">${hm(now)}</span></h3><div class="cgrid">${measuredHtml(lng, lat, river)}`;
-  if (fl && !fl.none) html += `<div class="cc wide"><small>River flow, modelled (GloFAS; less reliable on small rivers)</small><b>${f1(fl.q)} m³/s <span class="tr">${fl.trend}</span></b><i>${cap(fl.level)} for the past year · next 3 days: ${fl.outlook || '–'}</i>${spark(fl.series, fl.at)}</div>`;
+  let html = `<h3>Conditions now <span class="when">${hm(now)}</span></h3><div class="cgrid">${measuredHtml(lng, lat, river, opt)}`;
+  if (opt.water) {}
+  else if (fl && !fl.none) html += `<div class="cc wide"><small>River flow, modelled (GloFAS; less reliable on small rivers)</small><b>${f1(fl.q)} m³/s <span class="tr">${fl.trend}</span></b><i>${cap(fl.level)} for the past year · next 3 days: ${fl.outlook || '–'}</i>${spark(fl.series, fl.at)}</div>`;
   else html += `<div class="cc wide"><small>River flow</small><i>No modelled flow for this spot; the model only covers larger rivers.</i></div>`;
   if (x) html += `<div class="cc"><small>Water (estimate)</small><b>~${f0(x.water)} °C</b><i>from recent air temps</i></div>
     <div class="cc"><small>Air</small><b>${f0(x.air)} °C</b><i>${dayMinMax(w, now)}</i></div>
@@ -1654,9 +1677,9 @@ function damLine(d) {
 const releasingHard = d => d.qout != null && d.qin != null && d.qout > Math.max(1, d.qin * 1.5);
 
 // measured-flow block used inside the conditions card
-function measuredHtml(lng, lat, river) {
+function measuredHtml(lng, lat, river, opt = {}) {
   if (!G.ok) return '';
-  const [m] = nearGauges(lng, lat, river), dams = nearDams(lng, lat);
+  const [m] = opt.water ? [] : nearGauges(lng, lat, river), dams = opt.water ? [] : nearDams(lng, lat);
   let h = '';
   if (m) {
     const g = m.g, tr = trendOf(g), st = g.state;
@@ -1729,6 +1752,130 @@ function openDam(name) {
   cardActions = {close: () => closeCard()};
 }
 
+// =====================================================================
+// LAKES, RESERVOIRS, FISH PONDS AND PONDS
+// Shapes: OpenFreeMap 'water' tiles (all sizes, drawn by zoom).
+// Names and types: data/waters.json, a monthly OpenStreetMap index built by the repo's GitHub Action.
+// =====================================================================
+const WAT_SRC = [...(local ? ['data/waters.json'] : []), RAW + 'waters.json'];
+let WAT = null, watLoading = null, watersOn = true;
+try { watersOn = localStorage.getItem('bg-rivers-waters') !== '0'; } catch (e) {}
+const WTYPE = {reservoir: 'Reservoir', lake: 'Lake', fishpond: 'Fish pond', pond: 'Pond', basin: 'Basin', oxbow: 'Oxbow lake', lagoon: 'Lagoon'};
+const WCOLS = {osm: {lake: '#2563eb', pond: '#0d9488'}, sat: {lake: '#60c8ff', pond: '#5eead4'}};
+const DROP = 'M12 3c3.5 4.5 6 8 6 11a6 6 0 0 1-12 0c0-3 2.5-6.5 6-11z';
+function loadWaters() {
+  if (!watLoading) watLoading = firstJSON(WAT_SRC, 30000).then(j => {
+    WAT = j && Array.isArray(j.w) ? j.w.map(r => ({name: r[0], type: r[1], lng: r[2], lat: r[3], bb: [r[4], r[5], r[6], r[7]], ha: r[8], osm: r[9], tags: r[10] || {}})) : [];
+    watStatus(); if ($('q').value.trim()) renderSearch();
+    return WAT;
+  });
+  return watLoading;
+}
+function watStatus() {
+  const el = $('watnote'); if (!el) return;
+  if (!WAT) { el.textContent = 'Loading the lake index…'; return; }
+  const named = WAT.filter(w => w.name).length;
+  el.innerHTML = WAT.length ? `<b>${fmt(WAT.length)} lakes, reservoirs and ponds indexed</b> (${fmt(named)} named), from OpenStreetMap. Small ponds appear as you zoom in.` : "The lake index isn't available yet; shapes still show, but without names.";
+}
+// smallest indexed water body whose bounds contain the point
+function waterAt(lng, lat) {
+  if (!WAT) return null;
+  let best = null, ba = Infinity;
+  for (const w of WAT) {
+    const b = w.bb;
+    if (lng < b[0] || lng > b[2] || lat < b[1] || lat > b[3]) continue;
+    const a = (b[2] - b[0]) * (b[3] - b[1]);
+    if (a < ba) { ba = a; best = w; }
+  }
+  return best;
+}
+const watLabel = w => w ? (w.name || 'Unnamed ' + (WTYPE[w.type] || 'lake').toLowerCase()) : '';
+// size from the outline's extent (an area estimate would overstate long, narrow reservoirs)
+const sizeOf = w => { const kx = 111.32 * Math.cos(w.lat * RAD), a = (w.bb[2] - w.bb[0]) * kx, b = (w.bb[3] - w.bb[1]) * 110.57, L = Math.max(a, b);
+  return L >= 1.5 ? `about ${f0(L)} km long` : L >= 0.95 ? 'about 1 km across' : `about ${Math.max(10, Math.round(L * 100) * 10)} m across`; };
+function damFor(w) {
+  if (!w || !w.name || !G.ok) return null;
+  const n = nrm(w.name);
+  const st = s => (s.split(' ').find(x => x.length > 3) || s).slice(0, 6);
+  return G.dams.find(d => { const dn = nrm(d.name); return dn && (n === dn || n.includes(dn) || dn.includes(n) || st(n) === st(dn)) && (!isFinite(d.lng) || km([d.lng, d.lat], [w.lng, w.lat]) < 15); }) || null;
+}
+const tagLine = t => {
+  const out = [];
+  if (t.fishing) out.push({yes: 'Fishing allowed (OSM tag)', no: 'No fishing (OSM tag)', private: 'Private fishing (OSM tag)', permissive: 'Fishing tolerated (OSM tag)'}[t.fishing] || 'Fishing: ' + t.fishing);
+  if (t.fee) out.push(t.fee === 'no' ? 'No fee' : t.fee === 'yes' ? 'Fee to fish or enter' : 'Fee: ' + t.fee);
+  if (t.access && t.access !== 'yes') out.push({private: 'Private access', no: 'No access', permissive: 'Access tolerated', customers: 'Customers only'}[t.access] || 'Access: ' + t.access);
+  if (t.operator) out.push('Operator: ' + t.operator);
+  if (t.intermittent === 'yes' || t.seasonal === 'yes') out.push('Can dry up seasonally');
+  return out;
+};
+async function openLake(lng, lat, cls) {
+  selPin = ''; selR = -1; draft = null; refreshPins(); map.setFilter('sel', ['==', ['get', 'r'], -1]);
+  showCard(`<p class="skel">Looking up this water…</p>`);
+  await loadWaters();
+  const w = waterAt(lng, lat), type = w ? w.type : (cls === 'pond' ? 'pond' : 'lake'), title = w ? watLabel(w) : 'Unnamed ' + WTYPE[type].toLowerCase();
+  const pos = w ? [w.lng, w.lat] : [lng, lat], dam = damFor(w), tl = w ? tagLine(w.tags) : [];
+  const fi = favIndexLake(title, pos);
+  showCard(`<div class="ph"><span class="badge" style="background:${type === 'pond' || type === 'fishpond' ? '#0d9488' : '#2563eb'}">${svg(DROP, 2.2)}</span><div><h2>${esc(title)}</h2>
+      <p class="sub">${esc([WTYPE[type], w ? sizeOf(w) : '', w && w.name && /[а-я]/i.test(w.name) ? cap(lat2(w.name)) : ''].filter(Boolean).join(' · '))}</p></div></div>
+    ${tl.length ? `<ul class="hints">${tl.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+    ${dam ? `<div class="cgrid" style="margin-top:12px"><button class="cc wide gcell" data-a="dam" data-name="${esc(dam.name)}"><small>Dam today · МОСВ</small><b>${dam.pct != null ? f0(dam.pct) + '% full' : '–'}</b><i>${esc(damLine(dam))}</i></button></div>` : ''}
+    <div class="acts">${favButton(fi >= 0)}<button class="btn blue" data-a="pinhere">Pin here</button>${w ? '<button class="btn" data-a="zoom">Zoom to it</button>' : ''}${w ? `<a class="btn" href="https://www.openstreetmap.org/${{w: 'way', r: 'relation', n: 'node'}[w.osm[0]]}/${w.osm.slice(1)}" target="_blank" rel="noopener">Open in OSM</a>` : ''}</div>
+    <div class="cgrid" style="margin-top:12px"><div class="cc wide" data-elev-at><small>Elevation</small><i>Looking up…</i></div></div>
+    ${condShell()}
+    ${!w ? '<p class="hint">Not in the lake index (it may be new in OpenStreetMap or very small).</p>' : ''}`);
+  fillElevCell(lng, lat);
+  fillConditions(lng, lat, '', {water: true});
+  cardActions = {
+    close: () => closeCard(),
+    zoom: () => w && map.fitBounds([[w.bb[0], w.bb[1]], [w.bb[2], w.bb[3]]], {padding: padFor(), maxZoom: 16, duration: reduce ? 0 : 900}),
+    pinhere: () => { draft = {id: uid(), lng: +lng.toFixed(6), lat: +lat.toFixed(6), river: w ? w.name : '', title: '', desc: '', icon: 'spot', created: Date.now(), updated: Date.now(), isNew: true}; editPin(draft); },
+    fav: () => {
+      const i = favIndexLake(title, pos);
+      if (i >= 0) data.favs.splice(i, 1);
+      else { data.favs.unshift({id: uid(), kind: 'lake', name: w ? w.name : '', wtype: type, lng: pos[0], lat: pos[1], bbox: w ? w.bb : null, added: Date.now()}); toast(`Added “${title}” to favorites`); }
+      save(); openLake(lng, lat, cls);
+    }
+  };
+}
+const lat2 = s => lat(s);
+function favIndexLake(title, pos) {
+  return data.favs.findIndex(f => f.kind === 'lake' && (f.name || '') === (title.startsWith('Unnamed') ? '' : title) && kmBetween([f.lng, f.lat], pos) < 1.5);
+}
+async function fillElevCell(lng, lat) {
+  const el = card.querySelector('[data-elev-at]'); if (!el) return;
+  try { const e = (await getElev([[lng, lat]])).elevation[0]; if (el.isConnected) el.innerHTML = `<small>Elevation</small><b>${f0(e)} m a.s.l.</b><i>Copernicus DEM (90 m)</i>`; }
+  catch (err) { if (el.isConnected) el.innerHTML = '<small>Elevation</small><i>Elevation service unavailable right now.</i>'; }
+}
+function setWaterColors(b) {
+  if (!map.getLayer('water-fill')) return;
+  const c = WCOLS[b] || WCOLS.osm, col = ['match', ['get', 'class'], 'pond', c.pond, c.lake];
+  map.setPaintProperty('water-fill', 'fill-color', col);
+  map.setPaintProperty('water-line', 'line-color', col);
+}
+function showWaters() {
+  for (const l of ['water-fill', 'water-line']) if (map.getLayer(l)) map.setLayoutProperty(l, 'visibility', watersOn ? 'visible' : 'none');
+}
+
+// ---------- Pin elevation (stored with the pin)
+// fill in elevation for pins saved before this feature, in one request
+async function backfillElev() {
+  const todo = data.pins.filter(p => p.elev == null).slice(0, 100); if (!todo.length) return;
+  try {
+    const e = (await getElev(todo.map(p => [p.lng, p.lat]))).elevation;
+    todo.forEach((p, i) => { if (isFinite(e[i])) p.elev = Math.round(e[i]); });
+    save();
+  } catch (err) {}
+}
+async function ensureElev(p) {
+  if (!p || p.elev != null || p._elevLoading) return;
+  p._elevLoading = true;
+  try {
+    const e = (await getElev([[p.lng, p.lat]])).elevation[0];
+    const q = data.pins.find(x => x.id === p.id);
+    if (q && isFinite(e)) { q.elev = Math.round(e); delete q._elevLoading; save(); const el = card.querySelector(`[data-pelev="${p.id}"]`); if (el) el.textContent = `${q.elev} m a.s.l.`; }
+  } catch (err) { delete p._elevLoading; }
+}
+
 // ---------- Panel lists
 const TABS = ['fav', 'pins', 'map'];
 let tab = sget('tab', 'fav'); if (!TABS.includes(tab)) tab = 'fav';
@@ -1739,13 +1886,13 @@ function setTab(t) {
 for (const k of TABS) $('t-' + k).addEventListener('click', () => { $('q').value = ''; $('p-search').hidden = true; setTab(k); });
 
 function favRow(f) {
-  const nm = f.name || (f.kind === 'river' ? 'Unnamed river' : 'Unnamed ' + (KIND[f.cls] || 'waterway').toLowerCase());
-  const sub = f.kind === 'river' ? (subName(f.name, f.en) || 'River') : [f.name && /[а-я]/i.test(f.name) ? cap(lat(f.name)) : '', KIND[f.cls] || 'Waterway'].filter(Boolean).join(' · ');
+  const nm = f.name || (f.kind === 'river' ? 'Unnamed river' : f.kind === 'lake' ? 'Unnamed ' + (WTYPE[f.wtype] || 'lake').toLowerCase() : 'Unnamed ' + (KIND[f.cls] || 'waterway').toLowerCase());
+  const sub = f.kind === 'lake' ? [WTYPE[f.wtype] || 'Lake', f.name && /[а-я]/i.test(f.name) ? cap(lat(f.name)) : ''].filter(Boolean).join(' · ') : f.kind === 'river' ? (subName(f.name, f.en) || 'River') : [f.name && /[а-я]/i.test(f.name) ? cap(lat(f.name)) : '', KIND[f.cls] || 'Waterway'].filter(Boolean).join(' · ');
   return `<li class="li"><button class="row-b" data-fav="${esc(f.id)}"><span class="star">${starSvg(true)}</span><span class="row-t"><b>${esc(nm)}</b><small>${esc(sub)}</small></span></button><button class="rm" data-unfav="${esc(f.id)}" aria-label="Remove ${esc(nm)} from favorites">×</button></li>`;
 }
 function pinRow(p) {
   const nlog = (p.log || []).length, fish = (p.log || []).reduce((a, e) => a + (e.blank ? 0 : (e.n || 1)), 0);
-  const sub = [p.river || 'Not on a mapped river', nlog ? `${nlog} ${nlog === 1 ? 'visit' : 'visits'}, ${fish} fish` : dfmt(p.updated)].join(' · ');
+  const sub = [p.river || 'Not on a mapped river', p.elev != null ? p.elev + ' m' : '', nlog ? `${nlog} ${nlog === 1 ? 'visit' : 'visits'}, ${fish} fish` : dfmt(p.updated)].filter(Boolean).join(' · ');
   const pk = pickMode ? `<input type="checkbox" class="pk" tabindex="-1" aria-hidden="true" ${picked.has(p.id) ? 'checked' : ''}>` : '';
   return `<li><button class="row-b" data-pin="${esc(p.id)}" ${pickMode ? `aria-pressed="${picked.has(p.id)}"` : ''}>${pk}${badge(p.icon)}<span class="row-t"><b>${esc(p.title)}</b><small>${esc(sub)}</small></span></button></li>`;
 }
@@ -1785,7 +1932,10 @@ function renderSearch() {
     const [nm, en] = SYS[i], on = D && favIndexRiver(i) >= 0;
     return `<li><button class="row-b" data-river="${i}"><span class="star" style="color:${on ? '#d49a00' : 'var(--mute)'}">${starSvg(on)}</span><span class="row-t"><b>${esc(nm)}</b><small>${esc(subName(nm, en) || 'River')}</small></span></button></li>`;
   }).join('')}</ul>`;
-  if (!html) html = `<p class="empty">Nothing called “${esc(raw)}” among the rivers or your pins.</p>`;
+  const lakes = WAT ? WAT.filter(w => w.name && (w.name.toLowerCase().includes(q) || lat(w.name).includes(ql))).slice(0, 8) : [];
+  if (lakes.length) html += `<p class="lbl" style="margin-top:${html ? 12 : 0}px">Lakes and reservoirs</p><ul class="list">${lakes.map(w => `<li><button class="row-b" data-lake="${w.lng},${w.lat}"><span class="badge" style="background:${w.type === 'pond' || w.type === 'fishpond' ? '#0d9488' : '#2563eb'};width:28px;height:28px">${svg(DROP, 2.2)}</span><span class="row-t"><b>${esc(w.name)}</b><small>${esc(WTYPE[w.type] + ' · ' + sizeOf(w))}</small></span></button></li>`).join('')}</ul>`;
+  if (!WAT) loadWaters();
+  if (!html) html = `<p class="empty">Nothing called “${esc(raw)}” among the rivers, lakes or your pins.</p>`;
   $('p-search').innerHTML = html;
 }
 $('q').addEventListener('input', renderSearch);
@@ -1811,6 +1961,7 @@ document.querySelector('.panel .body').addEventListener('click', e => {
   if (b.dataset.fav) goFav(b.dataset.fav);
   else if (b.dataset.pin) openPin(b.dataset.pin, true);
   else if (b.dataset.river) openRiver(+b.dataset.river, true);
+  else if (b.dataset.lake) { const [x, y] = b.dataset.lake.split(',').map(Number), w = WAT && WAT.find(v => v.lng === x && v.lat === y); if (w) map.fitBounds([[w.bb[0], w.bb[1]], [w.bb[2], w.bb[3]]], {padding: padFor(), maxZoom: 15, duration: reduce ? 0 : 900}); openLake(x, y, w && /pond/.test(w.type) ? 'pond' : 'lake'); }
   if (!wideScreen()) setSheet(true);
 });
 
@@ -1873,7 +2024,7 @@ menu.addEventListener('click', e => {
 });
 document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target)) closeMenu(); });
 function switchProfile(id) {
-  active = id; sset('active', id); closeCard(); loadData(); renderAll();
+  active = id; sset('active', id); closeCard(); loadData(); renderAll(); backfillElev();
 }
 async function exportData() {
   const prof = profiles.find(p => p.id === active);
@@ -1900,7 +2051,7 @@ $('importFile').addEventListener('change', async e => {
     let np = 0, nf = 0;
     for (const p of j.pins) if (okPin(p) && !have.has(p.id)) {
       const log = (Array.isArray(p.log) ? p.log : []).filter(e => e && typeof e.id === 'string' && isFinite(e.t)).map(e => ({id: e.id, t: +e.t, blank: !!e.blank, species: SP[e.species] ? e.species : (e.blank ? null : 'other'), other: String(e.other || '').slice(0, 40), n: Math.max(0, parseInt(e.n) || 0), len: parseFloat(e.len) || null, rel: e.rel !== false, lure: String(e.lure || '').slice(0, 60), method: String(e.method || '').slice(0, 80), notes: String(e.notes || '').slice(0, 2000), photos: (Array.isArray(e.photos) ? e.photos : []).filter(x => typeof x === 'string'), cond: e.cond && typeof e.cond === 'object' ? e.cond : null}));
-      data.pins.push({id: p.id, lng: +p.lng, lat: +p.lat, river: String(p.river || ''), icon: IC[p.icon] ? p.icon : 'flag', title: String(p.title || 'Pin').slice(0, 80), desc: String(p.desc || '').slice(0, 2000), created: +p.created || Date.now(), updated: +p.updated || Date.now(), log}); np++;
+      data.pins.push({id: p.id, lng: +p.lng, lat: +p.lat, river: String(p.river || ''), icon: IC[p.icon] ? p.icon : 'flag', title: String(p.title || 'Pin').slice(0, 80), desc: String(p.desc || '').slice(0, 2000), created: +p.created || Date.now(), updated: +p.updated || Date.now(), log, ...(isFinite(p.elev) && p.elev !== null ? {elev: Math.round(+p.elev)} : {})}); np++;
     }
     for (const f of j.favs) if (f && typeof f.id === 'string' && !haveF.has(f.id) && (f.kind === 'river' ? Array.isArray(f.bbox) && f.bbox.length === 4 : isFinite(f.lng) && isFinite(f.lat))) {
       data.favs.push(f.kind === 'river' ? {id: f.id, kind: 'river', name: String(f.name || ''), en: String(f.en || ''), bbox: f.bbox.map(Number), added: +f.added || Date.now()}
@@ -1931,6 +2082,7 @@ function setBase(b) {
     map.setPaintProperty('river-halo', 'line-color', HALO[b]);
     map.setPaintProperty('border', 'line-color', b === 'sat' ? '#ffe08a' : '#6b4a8a');
     for (const [id] of WW) map.setPaintProperty('ww-' + id, 'line-color', WCOL[id][b]);
+    setWaterColors(b);
   }
   try { localStorage.setItem('bg-rivers-base', b); } catch (e) {}
 }
@@ -1947,6 +2099,9 @@ for (const [id] of WW) $('w-' + id).addEventListener('change', e => {
 $('gaugesChk').checked = gaugesOn;
 $('gaugesChk').addEventListener('change', e => { gaugesOn = e.target.checked; try { localStorage.setItem('bg-rivers-gauges', gaugesOn ? '1' : '0'); } catch (err) {} if (D) drawGauges(); });
 loadGauges();
+$('watersChk').checked = watersOn;
+$('watersChk').addEventListener('change', e => { watersOn = e.target.checked; try { localStorage.setItem('bg-rivers-waters', watersOn ? '1' : '0'); } catch (err) {} if (D) showWaters(); });
+setTimeout(loadWaters, 1500);
 $('feat').checked = featOn;
 $('feat').addEventListener('change', e => { featOn = e.target.checked; try { localStorage.setItem('bg-rivers-feat', featOn ? '1' : '0'); } catch (err) {} loadFeatures(); });
 $('myLocBtn').addEventListener('click', () => { setMode(null); pinMyLocation(); });

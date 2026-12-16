@@ -5,7 +5,7 @@ on:
     - cron: '23 * * * *'   # hourly; the Iskar system updates through the day, NIMH once each morning
   workflow_dispatch:
   push:
-    branches: [main, claude/lakes-and-elevation]
+    branches: [main]
     paths: ['scripts/fetch_gauges.py', 'scripts/fetch_waters.py', '.github/workflows/gauges.yml']
 
 permissions:
