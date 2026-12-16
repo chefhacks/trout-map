@@ -83,6 +83,8 @@ def main():
             continue
         if t.get('water') in SKIP_WATER or t.get('leisure') == 'swimming_pool' or t.get('waterway'):
             continue
+        if t.get('landuse') == 'aquaculture' and t.get('natural') != 'water' and t.get('water') != 'fishpond':
+            continue  # in Bulgaria these are mostly marine farming zones off the coast
         ref = el['type'][0] + str(el['id'])
         if ref in seen:
             continue
