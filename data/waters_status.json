@@ -1,5 +1,8 @@
 {
- "run": "2026-12-16T21:07:54+00:00",
- "errors": [],
- "elements": 12676
+ "run": "2026-12-16T21:10:27+00:00",
+ "errors": [
+  "https://overpass-api.de/api/interpreter: URLError: <urlopen error [Errno 101] Network is unreachable> ",
+  "https://overpass.private.coffee/api/interpreter: JSONDecodeError: Expecting value: line 1 column 1 (char 0) "
+ ],
+ "elements": 0
 }
