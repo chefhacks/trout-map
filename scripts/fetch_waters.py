@@ -53,12 +53,15 @@ def main():
          'out tags bb;')
     data, last = None, None
     status = {'run': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'errors': []}
-    for ep in OVERPASS:
+    for ep in OVERPASS * 3:  # a few rounds, backing off; Overpass is busy at times
+        if data is not None:
+            break
+        if status['errors']:
+            time.sleep(min(60, 15 * len(status['errors'])))
         try:
             req = urllib.request.Request(ep, data=urllib.parse.urlencode({'data': q}).encode(), headers={'User-Agent': UA})
             with urllib.request.urlopen(req, timeout=400) as r:
                 data = json.loads(r.read())
-            break
         except Exception as e:
             last = e
             body = ''
