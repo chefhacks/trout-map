@@ -1,11 +1,11 @@
 {
- "run": "2026-12-28T11:54:43+00:00",
+ "run": "2026-12-28T22:44:18+00:00",
  "steps": {
   "suvbri_stations": {
    "features": 23,
    "gauges": 14,
-   "with_q": 6,
-   "newest": 1798458814000
+   "with_q": 8,
+   "newest": 1798488000000
   },
   "suvbri_dams": {
    "rows": 400,
@@ -62,7 +62,7 @@
  "errors": [],
  "summary": {
   "gauges": 79,
-  "with_q": 70,
+  "with_q": 71,
   "suvbri": 14,
   "nimh": 65,
   "dams": 54,
